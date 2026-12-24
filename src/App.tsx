@@ -14,7 +14,9 @@ import {
   Upload,
   Plus,
   Trash2,
+  Cpu,
 } from 'lucide-react';
+import VmLabTab from './workspace/VmLabTab';
 import { useStudioStore } from './core/store';
 import { TabId, VpnProtocol } from './core/types';
 import { STRINGS } from './i18n/strings';
@@ -51,6 +53,7 @@ export default function App() {
 
   const tabs: Array<{ id: TabId; label: string; icon: JSX.Element }> = [
     { id: 'grid', label: tr.tabGrid, icon: <Layers className="w-3.5 h-3.5" /> },
+    { id: 'vm', label: tr.tabVm, icon: <Cpu className="w-3.5 h-3.5" /> },
     { id: 'web', label: tr.tabWeb, icon: <Globe className="w-3.5 h-3.5" /> },
     { id: 'apps', label: tr.tabApps, icon: <Package className="w-3.5 h-3.5" /> },
     {
@@ -208,6 +211,8 @@ export default function App() {
       </header>
 
       <main className="flex-1 max-w-6xl mx-auto w-full px-3 py-3 space-y-4">
+        {s.tab === 'vm' && <VmLabTab onLog={s.addLog} />}
+
         {s.tab === 'grid' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

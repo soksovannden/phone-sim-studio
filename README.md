@@ -1,35 +1,40 @@
 # Phone Sim Studio
 
-Cross-platform phone simulator & multi-device controller built with **React + TypeScript + Vite + Tailwind + Zustand + PWA + Tauri v2 (Rust)** for **Windows desktops** and **iOS iPhones**.
+Real **Android VM & multi-device orchestrator** built with **React + TypeScript + Vite + Tailwind + Zustand + PWA + Tauri v2 (Rust)** for **Windows PCs** and **iPhone remote control**.
 
-## Why Real Internet Access Works Here
+## Option C — Real Android VMs (MuMu / LDPlayer / AVD / QEMU)
 
-- **Windows Desktop (`Tauri v2` + `WebView2`)**: Each virtual device opens a **real Chromium WebView2 window** with its own isolated cookie/session directory, mobile User-Agent, and optional HTTP/SOCKS5 proxy URL—bypassing `iframe` / CSP restrictions completely.
-- **iPhone / Web PWA**: When hosted on a real HTTPS URL (outside chat preview sandboxes), the app runs directly in Safari / standalone Home Screen mode with full network access and one-tap Safari launch for sites that disallow iframe embedding.
-- **VPN & Proxy**: Export a real **WireGuard `.conf`** profile straight to the official **WireGuard** app on iPhone or Windows, OR point Windows WebView2 instances at your local HTTP/SOCKS5 proxy (e.g., `http://127.0.0.1:7890`).
-- **Physical Android ADB**: On Windows with Android `platform-tools` (`adb`) in `PATH`, scan connected USB devices and sideload `.apk` files via `adb -s <serial> install -r <path>`.
+Unlike web `<iframe>` previews, **real Android VMs** boot a real Android OS with its own virtual network card, real **Android Chrome**, real **APKs**, and real **VPN apps**:
+
+- **Supported Windows Engines (`src-tauri/src/vm.rs`)**
+  - **Android SDK Emulator (`emulator.exe`)** — AVD / QEMU with WHPX hardware acceleration, headless mode, `-memory`, `-cores`, `-http-proxy`
+  - **MuMu Player 12 (`MuMuManager.exe`)** — list, launch, shutdown, clone, ADB port discovery
+  - **LDPlayer 9 (`ldconsole.exe`)** — list2, launch, quit, copy/clone, ADB port discovery
+  - **ADB (`adb.exe`) + `scrcpy`** — safe parameterized commands (no shell injection)
+- **Real Internet Inside Android (`src-tauri/src/adb.rs`)**
+  - Open **Google, Facebook, YouTube, or any URL** directly inside real Android Chrome (`am start -a android.intent.action.VIEW`)
+  - Live `ping -c 2 1.1.1.1` connectivity test from inside Android OS
+  - Per-VM HTTP proxy (`settings put global http_proxy <host:port>`)
+  - Batch `.apk` sideloading (`adb -s <serial> install -r <apk>`)
+  - Live PNG screenshot capture (`exec-out screencap -p`) & 60fps `scrcpy` launcher
+- **iPhone Remote Control Bridge (`src-tauri/src/bridge.rs`)**
+  - Token-authenticated LAN HTTP bridge (`X-Bridge-Token`) on port `17890`
+  - Connect your iPhone PWA (`https://soksovannden.github.io/phone-sim-studio/`) → **VM Lab** → paste your Windows PC bridge URL + token to start/stop VMs, open websites inside Android Chrome, ping 1.1.1.1, and view live Android screenshots from your iPhone!
 
 ## Quick Start
 
-### 1. Web / iPhone PWA Dev
-```bash
-npm install
-npm run dev
-```
-Deploy the `dist/` build to any HTTPS host (Google Cloud, Cloudflare Pages, Vercel, or GitHub Pages), then on iPhone open in Safari → **Share → Add to Home Screen**.
+### Windows Desktop App (`.exe` / `.msi`)
+1. Download the installer from **GitHub Actions → Build Windows Installer (Tauri v2)** (or run `npx -y @tauri-apps/cli@2 build` on Windows).
+2. Install at least one engine on Windows: **MuMu Player 12**, **LDPlayer 9**, or **Android Studio Emulator (AVD)** + **Android `platform-tools` (`adb`)** (and optional **`scrcpy`**).
+3. Open **VM Lab → Rescan** to detect your virtualization status and engines.
 
-### 2. Windows Native Desktop App (`.exe` / `.msi`)
-Prerequisites on Windows: Node.js 22+, Rust toolchain, Visual Studio C++ Build Tools, WebView2 Runtime (preinstalled on Windows 11).
-```bash
-npm install
-npx tauri dev       # live desktop dev with unrestricted per-device WebView2 browsers
-npx tauri build     # builds NSIS .exe & .msi installers
-```
-Or push to GitHub to run `.github/workflows/build-windows.yml` automatically on `windows-latest`.
+### iPhone PWA (Remote Viewer)
+1. Open **https://soksovannden.github.io/phone-sim-studio/** in Safari → **Share → Add to Home Screen**.
+2. On Windows, open **VM Lab → Start Bridge (Port 17890)** and enter the printed URL + token in your iPhone's **VM Lab** tab.
 
-## Architecture
-- `src/core/` — Zustand state store, domain types, snapshots, macros
-- `src/profiles/` — Device specs (iPhone 16 Pro / Pro Max / SE, Android Lab), app & VPN catalogs
-- `src/bridge/native.ts` — Tauri v2 IPC + Web/iPhone fallback + WireGuard `.conf` generator
-- `src/i18n/strings.ts` — Bilingual English & Khmer (`km`) strings
-- `src-tauri/` — Native Rust backend (`open_device_browser`, `check_internet`, `scan_adb_devices`, `install_apk_adb`)
+## Project Structure
+- `src-tauri/src/vm.rs` — AVD, MuMu Player 12, LDPlayer 9, and WHPX diagnostics
+- `src-tauri/src/adb.rs` — Safe parameterized ADB, real Android Chrome URL launch, ping test, proxy, APK install, screenshots, `scrcpy`
+- `src-tauri/src/bridge.rs` — Token-authenticated LAN bridge for iPhone remote control
+- `src/workspace/VmLabTab.tsx` — Unified VM Lab dashboard (Windows native + iPhone remote)
+- `src/bridge/native.ts` — Dual Tauri IPC + Remote HTTP client + WireGuard `.conf` generator

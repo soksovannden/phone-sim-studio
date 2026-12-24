@@ -1,10 +1,24 @@
+mod adb;
+mod bridge;
+mod vm;
+
+use adb::{
+    capture_screenshot_base64, connect_adb, install_apk, launch_scrcpy, list_adb_devices,
+    open_url_in_android, send_android_command, set_android_http_proxy, test_internet_in_android,
+    AdbDeviceInfo, AdbInternetResult,
+};
+use bridge::{BridgeManager, BridgeStatus};
 use serde::{Deserialize, Serialize};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
-use std::process::Command;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
+use vm::{
+    clone_vm_instance, list_vm_instances, run_diagnostics, start_vm_instance, stop_vm_instance,
+    HostDiagnostics, VmCloneReq, VmInstanceInfo, VmStartReq,
+};
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,58 +135,123 @@ fn check_internet(url: Option<String>) -> InternetCheckRes {
 }
 
 #[tauri::command]
+fn get_host_diagnostics() -> HostDiagnostics {
+    run_diagnostics()
+}
+
+#[tauri::command]
+fn list_vms() -> Vec<VmInstanceInfo> {
+    list_vm_instances()
+}
+
+#[tauri::command]
+fn start_vm(req: VmStartReq) -> Result<String, String> {
+    start_vm_instance(req)
+}
+
+#[tauri::command]
+fn stop_vm(engine: String, target: String) -> Result<String, String> {
+    stop_vm_instance(&engine, &target)
+}
+
+#[tauri::command]
+fn clone_vm(req: VmCloneReq) -> Result<String, String> {
+    clone_vm_instance(req)
+}
+
+#[tauri::command]
 fn scan_adb_devices() -> Result<Vec<String>, String> {
-    let output = Command::new("adb")
-        .arg("devices")
-        .output()
-        .map_err(|e| format!("Failed to run adb (is Android platform-tools in PATH?): {e}"))?;
+    Ok(list_adb_devices()?.into_iter().map(|d| d.serial).collect())
+}
 
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
+#[tauri::command]
+fn list_adb_devices_detailed() -> Result<Vec<AdbDeviceInfo>, String> {
+    list_adb_devices()
+}
 
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let devices = stdout
-        .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut parts = line.split_whitespace();
-            let serial = parts.next()?;
-            let state = parts.next()?;
-            if state == "device" {
-                Some(serial.to_string())
-            } else {
-                None
-            }
-        })
-        .collect();
-    Ok(devices)
+#[tauri::command]
+fn adb_connect(endpoint: String) -> Result<String, String> {
+    connect_adb(&endpoint)
+}
+
+#[tauri::command]
+fn adb_open_url(serial: String, url: String) -> Result<String, String> {
+    open_url_in_android(&serial, &url)
+}
+
+#[tauri::command]
+fn adb_test_internet(serial: String) -> Result<AdbInternetResult, String> {
+    test_internet_in_android(&serial)
+}
+
+#[tauri::command]
+fn adb_set_proxy(serial: String, proxy: String) -> Result<String, String> {
+    set_android_http_proxy(&serial, &proxy)
+}
+
+#[tauri::command]
+fn adb_send_command(serial: String, action: String, payload: Option<String>) -> Result<String, String> {
+    send_android_command(&serial, &action, payload.as_deref())
 }
 
 #[tauri::command]
 fn install_apk_adb(serial: String, apk_path: String) -> Result<String, String> {
-    if serial.trim().is_empty() || apk_path.trim().is_empty() {
-        return Err("Serial and APK path are required.".to_string());
-    }
-    let output = Command::new("adb")
-        .args(["-s", serial.trim(), "install", "-r", apk_path.trim()])
-        .output()
-        .map_err(|e| format!("Failed to run adb install: {e}"))?;
+    install_apk(&serial, &apk_path)
+}
 
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+#[tauri::command]
+fn adb_screenshot(serial: String) -> Result<String, String> {
+    capture_screenshot_base64(&serial)
+}
+
+#[tauri::command]
+fn adb_launch_scrcpy(serial: String, title: Option<String>) -> Result<String, String> {
+    launch_scrcpy(&serial, title.as_deref())
+}
+
+#[tauri::command]
+fn start_remote_bridge(state: State<'_, Mutex<BridgeManager>>, port: Option<u16>) -> Result<BridgeStatus, String> {
+    let mut mgr = state.lock().map_err(|_| "Bridge lock poisoned".to_string())?;
+    mgr.start(port.unwrap_or(17890))
+}
+
+#[tauri::command]
+fn stop_remote_bridge(state: State<'_, Mutex<BridgeManager>>) -> Result<BridgeStatus, String> {
+    let mut mgr = state.lock().map_err(|_| "Bridge lock poisoned".to_string())?;
+    Ok(mgr.stop())
+}
+
+#[tauri::command]
+fn get_remote_bridge_status(state: State<'_, Mutex<BridgeManager>>) -> Result<BridgeStatus, String> {
+    let mgr = state.lock().map_err(|_| "Bridge lock poisoned".to_string())?;
+    Ok(mgr.current())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Mutex::new(BridgeManager::default()))
         .invoke_handler(tauri::generate_handler![
             open_device_browser,
             check_internet,
+            get_host_diagnostics,
+            list_vms,
+            start_vm,
+            stop_vm,
+            clone_vm,
             scan_adb_devices,
-            install_apk_adb
+            list_adb_devices_detailed,
+            adb_connect,
+            adb_open_url,
+            adb_test_internet,
+            adb_set_proxy,
+            adb_send_command,
+            install_apk_adb,
+            adb_screenshot,
+            adb_launch_scrcpy,
+            start_remote_bridge,
+            stop_remote_bridge,
+            get_remote_bridge_status
         ])
         .run(tauri::generate_context!())
         .expect("error while running Phone Sim Studio");

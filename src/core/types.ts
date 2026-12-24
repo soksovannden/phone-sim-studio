@@ -1,6 +1,6 @@
 export type Lang = 'en' | 'km';
 export type ThemeMode = 'gold' | 'graphite';
-export type TabId = 'grid' | 'web' | 'apps' | 'vpn' | 'control' | 'macro' | 'display';
+export type TabId = 'grid' | 'vm' | 'web' | 'apps' | 'vpn' | 'control' | 'macro' | 'display';
 export type VpnProtocol = 'WireGuard' | 'OpenVPN' | 'SOCKS5' | 'HTTP Proxy';
 export type VpnStatus = 'disconnected' | 'connecting' | 'connected';
 

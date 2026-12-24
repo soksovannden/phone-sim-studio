@@ -1,0 +1,19 @@
+{
+  "name": "Phone Sim Studio",
+  "short_name": "Phone Sim",
+  "description": "Cross-platform phone simulator, multi-device controller, browser, app installer, and VPN manager for Windows and iPhone.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d12",
+  "theme_color": "#f0b429",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

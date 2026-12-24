@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::env;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,7 +172,7 @@ fn check_virtualization() -> (bool, String) {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let kvm = Path::new("/dev/kvm").exists();
+        let kvm = std::path::Path::new("/dev/kvm").exists();
         if kvm {
             (true, "Linux KVM acceleration available (/dev/kvm).".into())
         } else {
